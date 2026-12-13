@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>微觀世界：3D 細胞教學與生理模擬實驗室</title>
+  <meta name="description" content="以 Three.js、Tone.js、GSAP 與 CellML/OpenCOR/Pulse/BioGears/OpenSim 生理模型打造的互動式 3D 細胞微觀世界教學平台，支援桌面與手機 RWD 及 PWA 離線安裝。" />
+  <meta name="theme-color" content="#041017" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./assets/icons/icon-192.svg" />
+  <link rel="apple-touch-icon" href="./assets/icons/icon-192.svg" />
+
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600&family=Noto+Sans+TC:wght@400;500;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
+
+  <!-- Three.js ES Module Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js",
+        "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.170.0/examples/jsm/"
+      }
+    }
+  </script>
+  <!-- GSAP & Tone.js CDN -->
+  <script defer src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js"></script>
+  <script defer src="https://cdn.jsdelivr.net/npm/tone@14.9.17/build/Tone.js"></script>
+</head>
+<body>
+  <div id="app" class="app-shell">
+    <!-- 3D WebGL 畫布層 -->
+    <main class="viewport-stage" aria-label="3D 細胞微觀世界場景">
+      <canvas id="cell-canvas"></canvas>
+
+      <!-- 頂部導覽列 -->
+      <header class="top-bar">
+        <div class="brand">
+          <div class="brand-mark" aria-hidden="true">◎</div>
+          <div class="brand-text">
+            <h1>微觀世界：細胞教學實驗室</h1>
+            <p class="subtitle">CellML · OpenCOR · Pulse · BioGears · OpenSim 3D 整合</p>
+          </div>
+        </div>
+
+        <nav class="top-actions" aria-label="主要操作工具列">
+          <button id="btn-panorama" class="btn btn-primary" type="button" title="回到細胞全景視角">
+            回到全景
+          </button>
+          <button id="btn-autorotate" class="btn" type="button" title="切換自動環繞旋轉">
+            自動環繞：關
+          </button>
+          <button id="btn-audio" class="btn" type="button" title="開啟或靜音 Tone.js 生物聲景">
+            音訊：靜音
+          </button>
+          <button id="btn-quiz" class="btn" type="button" title="開啟細胞知識隨堂測驗">
+            隨堂測驗
+          </button>
+          <button id="btn-install-pwa" class="btn hidden" type="button" title="安裝為 PWA 應用程式">
+            安裝 App
+          </button>
+        </nav>
+      </header>
+
+      <!-- 林博士互動語音/對話浮動條 -->
+      <aside id="dialogue-banner" class="dialogue-banner" aria-live="polite">
+        <div class="dialogue-avatar" aria-hidden="true">🧑‍🔬</div>
+        <div class="dialogue-body">
+          <span class="dialogue-speaker">微觀導覽員・林博士</span>
+          <p id="dialogue-text">歡迎來到細胞微觀世界！點選任何胞器或角色即可近距離觀察，並透過右側儀表板進行生理模擬。</p>
+        </div>
+        <button id="btn-next-tip" class="btn btn-sm" type="button">換一句</button>
+      </aside>
+
+      <!-- 左側面板：胞器與角色導覽 + 知識卡 -->
+      <aside id="panel-left" class="side-panel panel-left" aria-label="胞器導覽與說明">
+        <div class="panel-header">
+          <h2>微觀導覽與胞器檢視</h2>
+          <button class="btn-icon mobile-close" data-close="panel-left" type="button" aria-label="關閉左側面板">✕</button>
+        </div>
+
+        <div class="nav-list" id="organelle-nav" role="list">
+          <!-- 由 uiManager.js 動態填入 -->
+        </div>
+
+        <section class="inspector-section" aria-label="選取胞器詳細資料">
+          <div class="inspector-meta">
+            <span id="insp-category" class="meta-tag">全景視角</span>
+            <span id="insp-model" class="meta-model">Pulse / BioGears / CellML</span>
+          </div>
+          <h3 id="insp-title">細胞全景 (Microscopic World)</h3>
+          <p id="insp-subtitle" class="insp-subtitle">真核細胞微觀生態系總覽</p>
+          <p id="insp-desc" class="insp-desc"></p>
+          <ul id="insp-functions" class="insp-list"></ul>
+        </section>
+      </aside>
+
+      <!-- 右側面板：多尺度生理儀表板與環境參數控制 -->
+      <aside id="panel-right" class="side-panel panel-right" aria-label="生理模擬儀表板">
+        <div class="panel-header">
+          <h2>生理引擎與即時監測</h2>
+          <button class="btn-icon mobile-close" data-close="panel-right" type="button" aria-label="關閉右側面板">✕</button>
+        </div>
+
+        <div class="status-strip">
+          <span class="status-label">目前狀態</span>
+          <span id="sim-event-status" class="status-value">穩態運行 (Homeostasis)</span>
+        </div>
+
+        <!-- 即時波形示波器 -->
+        <div class="scope-box">
+          <div class="scope-header">
+            <span>即時波形 (Vm / ATP / Ca²⁺)</span>
+            <span class="scope-legend">
+              <i class="dot dot-cyan"></i>Vm
+              <i class="dot dot-amber"></i>ATP
+              <i class="dot dot-emerald"></i>Ca²⁺
+            </span>
+          </div>
+          <canvas id="telemetry-chart" width="320" height="120"></canvas>
+        </div>
+
+        <!-- 關鍵生理數據格 -->
+        <div class="metrics-grid">
+          <div class="metric-item">
+            <span class="metric-name">膜電位 Vm (CellML)</span>
+            <strong id="m-vm" class="metric-val mono">-65.0 mV</strong>
+          </div>
+          <div class="metric-item">
+            <span class="metric-name">胞內 ATP (OpenCOR)</span>
+            <strong id="m-atp" class="metric-val mono">4.20 mM</strong>
+          </div>
+          <div class="metric-item">
+            <span class="metric-name">粒線體 ΔΨm (PMR)</span>
+            <strong id="m-dpsi" class="metric-val mono">158 mV</strong>
+          </div>
+          <div class="metric-item">
+            <span class="metric-name">游離 Ca²⁺ (BioGears)</span>
+            <strong id="m-ca2" class="metric-val mono">110 nM</strong>
+          </div>
+          <div class="metric-item">
+            <span class="metric-name">胞內 pH / 體積 (Pulse)</span>
+            <strong id="m-ph-vol" class="metric-val mono">7.36 / 100%</strong>
+          </div>
+          <div class="metric-item">
+            <span class="metric-name">驅動蛋白 (OpenSim)</span>
+            <strong id="m-kinesin" class="metric-val mono">800 nm/s</strong>
+          </div>
+        </div>
+
+        <!-- 互動實驗刺激按鈕 -->
+        <div class="control-group">
+          <h3>生理實驗觸發</h3>
+          <div class="action-grid">
+            <button id="btn-stim-ap" class="btn btn-sm" type="button">⚡ 動作電位</button>
+            <button id="btn-stim-atp" class="btn btn-sm" type="button">🔋 ATP 衝刺</button>
+            <button id="btn-stim-prot" class="btn btn-sm" type="button">🧬 蛋白分泌</button>
+            <button id="btn-stim-osmo" class="btn btn-sm" type="button">🌊 滲透壓挑戰</button>
+          </div>
+        </div>
+
+        <!-- 環境參數微調滑桿 -->
+        <div class="control-group">
+          <div class="control-row-head">
+            <h3>微環境參數</h3>
+            <button id="btn-sim-reset" class="btn-link" type="button">重設穩態</button>
+          </div>
+
+          <label class="slider-row">
+            <div class="slider-label">
+              <span>葡萄糖濃度 (Glucose)</span>
+              <span id="val-glucose" class="mono">5.5 mM</span>
+            </div>
+            <input id="slider-glucose" type="range" min="1" max="15" step="0.5" value="5.5" />
+          </label>
+
+          <label class="slider-row">
+            <div class="slider-label">
+              <span>氧氣飽和度 (O₂)</span>
+              <span id="val-oxygen" class="mono">95 %</span>
+            </div>
+            <input id="slider-oxygen" type="range" min="15" max="100" step="1" value="95" />
+          </label>
+
+          <label class="slider-row">
+            <div class="slider-label">
+              <span>培養溫度 (Q₁₀ Temp)</span>
+              <span id="val-temp" class="mono">37.0 °C</span>
+            </div>
+            <input id="slider-temp" type="range" min="25" max="42" step="0.5" value="37.0" />
+          </label>
+
+          <label class="slider-row">
+            <div class="slider-label">
+              <span>胞外鉀離子 (K⁺)</span>
+              <span id="val-k" class="mono">4.5 mM</span>
+            </div>
+            <input id="slider-k" type="range" min="2" max="14" step="0.5" value="4.5" />
+          </label>
+        </div>
+
+        <!-- 場景運轉物件控制 -->
+        <div class="control-group">
+          <h3>場景互動載具</h3>
+          <div class="action-grid">
+            <button id="btn-kinesin-toggle" class="btn btn-sm" type="button">暫停驅動蛋白</button>
+            <button id="btn-probe-dispatch" class="btn btn-sm" type="button">指派無人機掃描</button>
+          </div>
+        </div>
+      </aside>
+
+      <!-- 手機 / 平板 RWD 底部快捷列 -->
+      <nav class="mobile-dock" aria-label="行動裝置快捷操作">
+        <button id="mob-btn-left" class="dock-btn" type="button">胞器導覽</button>
+        <button id="mob-btn-panorama" class="dock-btn dock-primary" type="button">回到全景</button>
+        <button id="mob-btn-right" class="dock-btn" type="button">生理儀表</button>
+      </nav>
+
+      <!-- 操作提示列 -->
+      <div class="gesture-hint" aria-hidden="true">
+        桌面：拖曳旋轉・滾輪縮放・點擊胞器互動 ｜ 手機：單指旋轉・雙指縮放
+      </div>
+    </main>
+
+    <!-- 細胞知識隨堂測驗 Modal -->
+    <div id="quiz-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="quiz-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="quiz-title">細胞微觀世界隨堂測驗</h2>
+          <button id="btn-quiz-close" class="btn-icon" type="button" aria-label="關閉測驗">✕</button>
+        </div>
+        <div id="quiz-body" class="modal-body">
+          <!-- 由 uiManager.js 動態渲染 -->
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script type="module" src="./js/main.js"></script>
+</body>
+</html>
