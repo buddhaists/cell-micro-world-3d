@@ -1,0 +1,663 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
+<title>Webcam 立體拆解模型</title>
+<meta name="claude:search" content="一個可在瀏覽器中操作的網路攝影機 3D 爆炸拆解模型，放在夜間拆解實驗室場景裡。可拖曳旋轉、滾輪或雙指縮放，點選 12 個部件查看功能與規格，並與工程師、測試員、機械手臂、輸送帶和控制台互動。牆上與桌上的顯示器播放鏡頭即時畫面、ISP 直方圖、示波器與儀表。類似產品拆解圖、互動式展示模型。">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#17131c;--panel:rgba(28,22,34,.84);--ink:#f4eff6;--mut:#bcb0c5;--acc:#ff5a4e;--line:rgba(255,255,255,.13)}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:15px/1.5 "Noto Sans TC",system-ui,sans-serif;overflow:hidden;-webkit-user-select:none;user-select:none}
+#stage{position:fixed;inset:0;touch-action:none}
+#stage canvas{display:block;outline:none}
+.panel{background:var(--panel);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);border:1px solid var(--line);border-radius:14px}
+header{position:fixed;left:16px;top:16px;max-width:min(430px,calc(100% - 32px));padding:14px 18px}
+h1{margin:0;font-size:clamp(24px,3.4vw,36px);line-height:1.05;font-weight:900;letter-spacing:.01em}
+header p{margin:6px 0 0;color:var(--mut);font-size:14px}
+#hud{position:fixed;right:16px;top:16px;padding:10px 14px;display:grid;grid-template-columns:auto auto;gap:1px 16px;font-size:13px;color:var(--mut)}
+#hud b{color:var(--ink);font-variant-numeric:tabular-nums;text-align:right;font-weight:700}
+#hud .live{grid-column:1/-1;color:var(--ink);font-weight:700;display:flex;align-items:center;gap:6px;margin-bottom:3px}
+#hud .live:before{content:"";width:8px;height:8px;border-radius:50%;background:var(--acc);animation:bl 1.2s infinite}
+@keyframes bl{50%{opacity:.25}}
+#bar{position:fixed;left:50%;transform:translateX(-50%);bottom:14px;display:flex;gap:8px;align-items:center;padding:8px;flex-wrap:wrap;justify-content:center;width:max-content;max-width:calc(100% - 20px)}
+button{font:inherit;font-weight:700;color:var(--ink);background:rgba(255,255,255,.07);border:1px solid var(--line);border-radius:10px;min-height:44px;padding:0 14px;cursor:pointer;white-space:nowrap}
+button:hover{background:rgba(255,255,255,.15)}
+button.on{background:var(--acc);border-color:var(--acc);color:#1d0b09}
+button:focus-visible,input:focus-visible,.lab:focus-visible{outline:2px solid #fff;outline-offset:2px}
+label.rng{display:flex;align-items:center;gap:8px;font-size:13px;color:var(--mut);padding:0 4px}
+input[type=range]{accent-color:var(--acc);width:130px;height:44px;margin:0}
+#chips{position:fixed;left:0;right:0;bottom:84px;display:flex;gap:6px;overflow-x:auto;padding:4px 16px;scrollbar-width:none;justify-content:safe center}
+#chips::-webkit-scrollbar{display:none}
+.chip{flex:none;min-height:36px;font-size:13px;font-weight:500;padding:0 12px;border-radius:999px;background:var(--panel)}
+#info{position:fixed;left:16px;bottom:150px;width:min(370px,calc(100% - 32px));padding:16px 18px}
+#info[hidden]{display:none}
+#info .n{color:var(--acc);font-weight:700;font-size:13px}
+#info h2{margin:2px 40px 4px 0;font-size:22px;line-height:1.15}
+#info p{margin:6px 0 10px;color:#e6dfea;font-size:15px}
+#info ul{margin:0;padding:0;list-style:none;display:grid;gap:4px;font-size:14px}
+#info li{display:flex;justify-content:space-between;gap:12px;border-top:1px solid var(--line);padding-top:4px}
+#info li span{color:var(--mut)}
+#info .row{display:flex;gap:8px;margin-top:12px}
+#info .row button{flex:1}
+#info .x{position:absolute;right:8px;top:8px;min-height:40px;min-width:40px;padding:0}
+#labels .lab{position:fixed;left:0;top:0;font-size:13px;white-space:nowrap;padding:3px 10px 3px 3px;border-radius:999px;background:rgba(23,19,28,.8);border:1px solid var(--line);cursor:pointer;display:flex;gap:6px;align-items:center;will-change:transform}
+.lab i{font-style:normal;width:20px;height:20px;border-radius:50%;background:var(--acc);color:#1d0b09;display:grid;place-items:center;font-weight:700;font-size:12px}
+.lab.sel{background:var(--acc);color:#1d0b09;border-color:var(--acc)}
+.lab.sel i{background:#1d0b09;color:var(--acc)}
+.bub{position:fixed;left:0;top:0;max-width:230px;padding:8px 12px;border-radius:12px;background:#fff;color:#1d1622;font-size:14px;font-weight:500;line-height:1.4;pointer-events:none;box-shadow:0 6px 24px rgba(0,0,0,.35);transition:opacity .25s}
+.bub b{display:block;color:#c8352b;font-size:12px}
+.bub:after{content:"";position:absolute;left:50%;bottom:-7px;margin-left:-7px;border:7px solid transparent;border-bottom:0;border-top-color:#fff}
+#tip{position:fixed;right:16px;bottom:150px;max-width:250px;padding:10px 14px;font-size:13px;color:var(--mut)}
+#tip b{color:var(--ink)}
+#load{position:fixed;inset:0;display:grid;place-items:center;font-size:18px;color:var(--mut);background:var(--bg);transition:opacity .5s}
+@media(max-width:760px){
+ header{left:10px;top:10px;padding:10px 12px;max-width:calc(100% - 20px)}
+ header p{font-size:13px}
+ #hud,#tip{display:none}
+ #bar{bottom:8px;gap:6px;padding:6px}
+ button{padding:0 11px;font-size:14px}
+ input[type=range]{width:96px}
+ .lab span{display:none}.lab.sel span{display:inline}
+ #info{left:10px;width:calc(100% - 20px);padding:12px 14px}
+ #info p{font-size:14px;margin:4px 0 8px}
+ #info h2{font-size:19px}
+}
+@media(prefers-reduced-motion:reduce){#hud .live:before{animation:none}.bub{transition:none}}
+</style>
+</head>
+<body>
+<div id="stage"></div>
+<header class="panel">
+ <h1>Webcam 立體拆解模型</h1>
+ <p>12 個部件從鏡頭軸線向外拆開。拖曳旋轉、滾輪或雙指縮放，點部件看規格，點人物、機械手臂與控制台互動。</p>
+</header>
+<aside id="hud" class="panel">
+ <span class="live">鏡頭即時串流</span>
+ <span>渲染幀率</span><b id="hFps">–</b>
+ <span>感測器溫度</span><b id="hTmp">–</b>
+ <span>曝光</span><b id="hExp">–</b>
+ <span>對焦距離</span><b id="hFoc">–</b>
+ <span>USB 頻寬</span><b id="hBw">–</b>
+ <span>拆解程度</span><b id="hEx">–</b>
+</aside>
+<div id="labels"></div>
+<div id="bubbles"></div>
+<aside id="tip" class="panel"><b>試試看：</b>點控制台切換拆解、點機械手臂讓它轉動、點工程師聽解說、推上隱私遮罩看牆上畫面變黑。</aside>
+<section id="info" class="panel" hidden aria-live="polite">
+ <button class="x" id="iX" aria-label="關閉">✕</button>
+ <div class="n" id="iN"></div>
+ <h2 id="iT"></h2>
+ <p id="iD"></p>
+ <ul id="iS"></ul>
+ <div class="row"><button id="iP">上一個</button><button id="iF">下一個</button></div>
+</section>
+<div id="chips"></div>
+<nav id="bar" class="panel">
+ <button id="bHome">回到全景</button>
+ <button id="bExp" class="on">組合</button>
+ <label class="rng">拆解<input type="range" id="rExp" min="0" max="1" step="0.01" value="0" aria-label="拆解程度"></label>
+ <button id="bShut">隱私遮罩</button>
+ <button id="bRot">自動旋轉</button>
+ <button id="bSnd">開啟聲音</button>
+</nav>
+<div id="load">正在建立 3D 實驗室…</div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/tone/14.8.49/Tone.js"></script>
+<script>
+{
+const $=s=>document.querySelector(s);
+if(!window.THREE||!THREE.OrbitControls||!window.gsap){$('#load').textContent='3D 函式庫載入失敗，請重新整理頁面。';throw new Error('libs')}
+const NARROW=()=>innerWidth<760;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/* ---------- renderer / scene / camera ---------- */
+const stage=$('#stage');
+const R=new THREE.WebGLRenderer({antialias:true});
+R.setPixelRatio(Math.min(devicePixelRatio,2));
+R.setSize(innerWidth,innerHeight);
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;
+R.outputEncoding=THREE.sRGBEncoding;
+R.toneMapping=THREE.ACESFilmicToneMapping;R.toneMappingExposure=1.1;
+stage.appendChild(R.domElement);
+const S=new THREE.Scene();
+S.background=new THREE.Color(0x17131c);
+S.fog=new THREE.Fog(0x17131c,26,52);
+const C=new THREE.PerspectiveCamera(45,innerWidth/innerHeight,.05,140);
+const HOME={p:new THREE.Vector3(6.4,4.7,9.2),t:new THREE.Vector3(.2,2,0)};
+const homePos=()=>NARROW()?HOME.p.clone().sub(HOME.t).multiplyScalar(1.45).add(HOME.t):HOME.p.clone();
+C.position.copy(homePos());
+const CT=new THREE.OrbitControls(C,R.domElement);
+CT.target.copy(HOME.t);CT.enableDamping=true;CT.dampingFactor=.08;
+CT.minDistance=1.4;CT.maxDistance=36;CT.maxPolarAngle=Math.PI*.495;CT.autoRotateSpeed=.9;
+CT.touches={ONE:THREE.TOUCH.ROTATE,TWO:THREE.TOUCH.DOLLY_PAN};
+
+/* ---------- helpers ---------- */
+const M=(c,o={})=>new THREE.MeshStandardMaterial(Object.assign({color:c,roughness:.6,metalness:.1},o));
+const GLASS=(c,op=.35)=>new THREE.MeshPhysicalMaterial({color:c,roughness:.03,metalness:.1,transparent:true,opacity:op,clearcoat:1,clearcoatRoughness:.05});
+const grp=(p,par)=>{const g=new THREE.Group();if(p)g.position.set(...p);(par||S).add(g);return g};
+const mesh=(geo,m,p,par)=>{const x=new THREE.Mesh(geo,m);x.castShadow=x.receiveShadow=true;if(p)x.position.set(...p);(par||S).add(x);return x};
+const box=(w,h,d,m,p,par)=>mesh(new THREE.BoxGeometry(w,h,d),m,p,par);
+const cyl=(a,b,h,m,p,par,s=24)=>mesh(new THREE.CylinderGeometry(a,b,h,s),m,p,par);
+const sph=(r,m,p,par)=>mesh(new THREE.SphereGeometry(r,24,16),m,p,par);
+const zc=o=>{o.rotation.x=Math.PI/2;return o};
+function rr(w,h,r){const s=new THREE.Shape(),x=-w/2,y=-h/2;s.moveTo(x+r,y);s.lineTo(x+w-r,y);s.quadraticCurveTo(x+w,y,x+w,y+r);s.lineTo(x+w,y+h-r);s.quadraticCurveTo(x+w,y+h,x+w-r,y+h);s.lineTo(x+r,y+h);s.quadraticCurveTo(x,y+h,x,y+h-r);s.lineTo(x,y+r);s.quadraticCurveTo(x,y,x+r,y);return s}
+function ext(shape,d,bv=0){const g=new THREE.ExtrudeGeometry(shape,{depth:d,bevelEnabled:bv>0,bevelThickness:bv,bevelSize:bv,bevelSegments:3,curveSegments:20});g.translate(0,0,-d/2);return g}
+function ctex(w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const t=new THREE.CanvasTexture(c);t.encoding=THREE.sRGBEncoding;t.anisotropy=4;return{c,x:c.getContext('2d'),t,w,h}}
+const FONT='"Noto Sans TC",system-ui,sans-serif';
+const screenMat=t=>new THREE.MeshBasicMaterial({map:t,toneMapped:false});
+const pickables=[];
+const pick=(o,fn,name)=>{o.userData.pick=fn;o.userData.pname=name;pickables.push(o);return o};
+
+/* ---------- lights ---------- */
+S.add(new THREE.HemisphereLight(0xd6ccff,0x2b1d22,.6));
+const sun=new THREE.DirectionalLight(0xfff0e2,1.05);
+sun.position.set(9,17,11);sun.castShadow=true;sun.shadow.mapSize.set(2048,2048);
+Object.assign(sun.shadow.camera,{left:-15,right:15,top:15,bottom:-15,far:50});sun.shadow.bias=-.0006;
+S.add(sun);
+const key=new THREE.SpotLight(0xffffff,1.5,30,.42,.55,1);key.position.set(-4,9.5,6);key.target.position.set(0,2.2,0);S.add(key,key.target);
+const rim=new THREE.PointLight(0xff5a4e,1.2,9,2);rim.position.set(0,2.6,-3.4);S.add(rim);
+
+/* ---------- room ---------- */
+const floorT=ctex(256,256);
+{const x=floorT.x;x.fillStyle='#231c29';x.fillRect(0,0,256,256);x.strokeStyle='#33293b';x.lineWidth=3;x.strokeRect(0,0,256,256);x.strokeStyle='#2b2232';x.lineWidth=1;x.strokeRect(128,0,1,256);x.strokeRect(0,128,256,1)}
+floorT.t.wrapS=floorT.t.wrapT=THREE.RepeatWrapping;floorT.t.repeat.set(14,14);
+const floor=mesh(new THREE.PlaneGeometry(40,40),M(0xffffff,{map:floorT.t,roughness:.85}),[0,0,0]);floor.rotation.x=-Math.PI/2;floor.castShadow=false;
+const wallM=M(0x2a2131,{roughness:.95});
+const backW=mesh(new THREE.PlaneGeometry(40,11),wallM,[0,5.5,-10]);backW.castShadow=false;
+const leftW=mesh(new THREE.PlaneGeometry(40,11),wallM,[-10,5.5,0]);leftW.rotation.y=Math.PI/2;leftW.castShadow=false;
+box(40,.3,.12,M(0xff5a4e,{emissive:0xff5a4e,emissiveIntensity:.35}),[0,.15,-9.94]);
+{const s=box(.12,.3,40,M(0xff5a4e,{emissive:0xff5a4e,emissiveIntensity:.35}),[-9.94,.15,0]);s.castShadow=false}
+// windows on left wall
+const winT=ctex(256,256);
+{const x=winT.x,g=x.createLinearGradient(0,0,0,256);g.addColorStop(0,'#1b1740');g.addColorStop(.7,'#3a2a5c');g.addColorStop(1,'#6a3c55');x.fillStyle=g;x.fillRect(0,0,256,256);
+ for(let i=0;i<14;i++){const w=10+Math.random()*26,h=40+Math.random()*120,X=Math.random()*246;x.fillStyle='#120f22';x.fillRect(X,256-h,w,h);x.fillStyle='rgba(255,210,150,.75)';for(let k=0;k<h/14;k++)if(Math.random()>.55)x.fillRect(X+3,256-h+6+k*14,3,4)}}
+[-6,0,6].forEach(z=>{const f=box(.1,3.4,3.6,M(0x0f0c13),[-9.96,5.6,z]);f.castShadow=false;const p=mesh(new THREE.PlaneGeometry(3.3,3.1),screenMat(winT.t),[-9.9,5.6,z]);p.rotation.y=Math.PI/2;box(.06,3.1,.06,M(0x0f0c13),[-9.88,5.6,z])})
+// sign poster on back wall
+const signT=ctex(1024,320);
+function drawSign(){const x=signT.x;x.fillStyle='#ff5a4e';x.fillRect(0,0,1024,320);x.fillStyle='#1d0b09';x.font=`900 112px ${FONT}`;x.fillText('拆解實驗室',48,160);x.font=`700 44px ${FONT}`;x.fillText('WEBCAM TEARDOWN LAB · 第 3 號展台',52,250);signT.t.needsUpdate=true}
+mesh(new THREE.PlaneGeometry(4.6,1.44),screenMat(signT.t),[-6.2,6.9,-9.93]);
+// blueprint poster on left wall
+const bpT=ctex(512,360);
+function drawBP(){const x=bpT.x;x.fillStyle='#1f3a63';x.fillRect(0,0,512,360);x.strokeStyle='rgba(255,255,255,.12)';for(let i=0;i<512;i+=24){x.beginPath();x.moveTo(i,0);x.lineTo(i,360);x.stroke()}for(let i=0;i<360;i+=24){x.beginPath();x.moveTo(0,i);x.lineTo(512,i);x.stroke()}
+ x.strokeStyle='#dff1ff';x.lineWidth=2;const cx=[70,140,200,250,300,360,440];cx.forEach((X,i)=>{x.strokeRect(X-18-(i%2)*8,120-(i===0||i===6?40:20),36+(i%2)*16,i===0||i===6?160:120)});
+ x.setLineDash([8,6]);x.beginPath();x.moveTo(30,180);x.lineTo(490,180);x.stroke();x.setLineDash([]);
+ x.fillStyle='#dff1ff';x.font=`700 26px ${FONT}`;x.fillText('爆炸視圖 · 鏡頭軸 Z',24,40);x.font=`400 18px ${FONT}`;x.fillText('前殼 → 鏡頭 → 濾光片 → 感測器 → 主機板 → 後殼',24,330);bpT.t.needsUpdate=true}
+{const p=mesh(new THREE.PlaneGeometry(3.4,2.4),screenMat(bpT.t),[-9.9,5.8,3]);p.rotation.y=Math.PI/2}
+// shelves on left wall
+{const sm=M(0x3a2f42,{roughness:.8});[1.2,2.3,3.4].forEach((y,k)=>{box(.6,.06,4,sm,[-9.65,y,-2.2]);for(let i=0;i<5;i++){const c=[0xd9c4a3,0x8a6c4f,0xff5a4e,0x4b5560,0xe8e3d8][(i+k)%5];if((i+k)%3===0){const l=cyl(.14,.14,.22,M(0x15151a,{metalness:.6,roughness:.3}),[-9.6,y+.14,-3.8+i*.75]);zc(l)}else box(.42,.3+((i*7+k)%3)*.1,.5,M(c,{roughness:.85}),[-9.62,y+.2+((i*7+k)%3)*.05,-3.8+i*.75])}})}
+// potted plant
+{const pot=cyl(.35,.26,.6,M(0xe8e3d8,{roughness:.7}),[-8.6,.3,-8.6]);const lm=M(0x3f8f4f,{roughness:.8});for(let i=0;i<9;i++){const l=mesh(new THREE.ConeGeometry(.12,1.1+Math.random()*.6,6),lm,[-8.6+Math.cos(i*.7)*.12,1.1,-8.6+Math.sin(i*.7)*.12]);l.rotation.set(Math.cos(i*2.1)*.45,0,Math.sin(i*2.1)*.45)}}
+
+/* ---------- display plinth ---------- */
+cyl(3.2,3.35,.3,M(0x2e2537,{roughness:.5,metalness:.2}),[0,.15,0],null,64);
+const ringGlow=mesh(new THREE.TorusGeometry(3.22,.035,8,96),M(0xff5a4e,{emissive:0xff5a4e,emissiveIntensity:1.4}),[0,.3,0]);ringGlow.rotation.x=Math.PI/2;
+cyl(.45,.55,.08,M(0x18141c,{metalness:.6,roughness:.3}),[0,.34,0],null,40);
+cyl(.06,.06,1.42,M(0xa8adb5,{metalness:.9,roughness:.25}),[0,1.04,0],null,16);
+box(.85,.05,.45,M(0x18141c,{metalness:.5,roughness:.35}),[0,1.765,0]);
+
+/* ---------- WEBCAM (exploded model) ---------- */
+const W=grp([0,2.3,0]);W.rotation.y=1.88;const WF=new THREE.Vector3(Math.sin(1.88),0,Math.cos(1.88));
+const BW=1.9,BH=.64,BR=.32;
+const parts=[];
+function part(name,role,spec,base,off,build,ly=.42){const g=grp(base,W);const p={name,role,spec,base:new THREE.Vector3(...base),off:new THREE.Vector3(...off),extra:new THREE.Vector3(),g,ly};build(g,p);g.traverse(o=>{if(o.isMesh&&o.material.emissive&&!o.userData.keepE){o.userData.e0=o.material.emissive.getHex();o.userData.ei=o.material.emissiveIntensity}});p.i=parts.length;pick(g,()=>select(p.i),name);parts.push(p);return p}
+// 1 front shell
+const pFront=part('前殼與保護玻璃','鋼琴烤漆前框，中央嵌入抗刮光學玻璃，保護鏡頭並降低眩光；左側小孔讓指示燈透光。',[['材質','ABS + PC'],['玻璃硬度','7H 抗刮'],['鍍膜','抗反射 AR']],[0,0,.27],[0,0,1.6],g=>{
+ const s=rr(BW,BH,BR),h=new THREE.Path();h.absarc(0,0,.21,0,Math.PI*2,true);s.holes.push(h);const h2=new THREE.Path();h2.absarc(-.34,0,.03,0,Math.PI*2,true);s.holes.push(h2);
+ mesh(ext(s,.04,.012),M(0x121216,{roughness:.18,metalness:.35}),[0,0,0],g);
+ zc(cyl(.212,.212,.01,GLASS(0x334455),[0,0,.012],g,48));
+ mesh(new THREE.TorusGeometry(.218,.013,10,56),M(0xd4d8de,{metalness:.95,roughness:.18}),[0,0,.03],g);
+ [-.7,.7].forEach(x=>{for(let i=0;i<3;i++)zc(cyl(.009,.009,.06,M(0x050505),[x+(i-1)*.03,-.16,.0],g,8))});
+});
+// 2 privacy shutter
+const pShut=part('隱私遮罩','實體滑蓋，推上後完全擋住鏡頭，軟體無法繞過。點選後牆上的即時畫面會立刻變黑。',[['行程','12 mm'],['材質','POM 自潤塑膠'],['互動','點擊開關']],[.5,0,.31],[0,.15,2.25],g=>{
+ mesh(ext(rr(.46,.46,.08),.025,.006),M(0x26262d,{roughness:.4,metalness:.2}),[0,0,0],g);
+ for(let i=0;i<4;i++)box(.012,.22,.012,M(0x3a3a44),[.12+i*.025,0,.022],g);
+});
+// 3 lens module
+const pLens=part('鏡頭模組','四片非球面鏡片疊成鏡組，前端對焦環由音圈馬達推動，0.1 秒內完成自動對焦。',[['焦距','3.6 mm'],['光圈','f/2.0'],['視角','90° 對角']],[0,0,.12],[0,0,1.05],(g,p)=>{
+ const kn=ctex(64,8);kn.x.fillStyle='#222';kn.x.fillRect(0,0,64,8);kn.x.fillStyle='#4a4a52';for(let i=0;i<64;i+=4)kn.x.fillRect(i,0,2,8);kn.t.wrapS=THREE.RepeatWrapping;kn.t.repeat.set(10,1);
+ zc(cyl(.19,.19,.22,M(0x1b1b20,{metalness:.55,roughness:.35}),[0,0,-.03],g,40));
+ p.ring=zc(cyl(.205,.205,.07,M(0xffffff,{map:kn.t,metalness:.6,roughness:.4}),[0,0,.06],g,40));
+ p.els=[0,1,2,3].map(i=>{const e=zc(cyl(.165-i*.012,.165-i*.012,.022,GLASS([0x9fd6ff,0xb7a6ff,0x9fffe0,0xffc6a6][i],.5),[0,0,.09-i*.06],g,40));e.userData.z0=e.position.z;return e});
+});
+// 4 IR cut filter
+part('紅外截止濾光片','濾掉 650 nm 以上的紅外光，避免畫面偏紅、膚色失真；表面鍍膜在燈下呈紅藍反光。',[['截止波長','650 nm'],['厚度','0.3 mm'],['基材','藍玻璃']],[0,0,-.02],[0,0,.64],g=>{
+ const fm=M(0x2b2b33,{metalness:.4,roughness:.4});[[0,.19,.4,.04],[0,-.19,.4,.04],[.19,0,.04,.4],[-.19,0,.04,.4]].forEach(a=>box(a[2],a[3],.04,fm,[a[0],a[1],0],g));
+ box(.34,.34,.008,new THREE.MeshPhysicalMaterial({color:0xff4a6a,metalness:.7,roughness:.08,transparent:true,opacity:.55,clearcoat:1}),[0,0,0],g);
+});
+// 5 CMOS sensor
+const senT=ctex(256,192);
+{const x=senT.x;x.fillStyle='#111';x.fillRect(0,0,256,192);for(let j=0;j<48;j++)for(let i=0;i<64;i++){const c=(i%2)+(j%2)*2;x.fillStyle=['#c43a3a','#3ab25a','#3ab25a','#3a5ac4'][c];x.globalAlpha=.75;x.fillRect(i*4,j*4,3,3)}x.globalAlpha=1;const g=x.createLinearGradient(0,0,256,192);g.addColorStop(0,'rgba(255,120,255,.35)');g.addColorStop(.5,'rgba(120,255,255,.05)');g.addColorStop(1,'rgba(255,230,120,.35)');x.fillStyle=g;x.fillRect(0,0,256,192)}
+part('CMOS 影像感測器','背照式感測器把光子轉成電荷，每個像素上方有拜耳 RGGB 濾色陣列，再由 ISP 還原成彩色影像。',[['尺寸','1/2.8 吋'],['解析度','1920 × 1080'],['像素','2.9 µm']],[0,0,-.08],[0,0,.3],g=>{
+ box(.52,.52,.03,M(0x0c3b2a,{roughness:.5}),[0,0,0],g);
+ box(.27,.21,.02,M(0x0a0a0c,{roughness:.3}),[0,0,.024],g);
+ const d=mesh(new THREE.PlaneGeometry(.2,.15),new THREE.MeshStandardMaterial({map:senT.t,metalness:.6,roughness:.15}),[0,0,.0345],g);d.castShadow=false;
+ const gold=M(0xe0b04a,{metalness:1,roughness:.25});for(let i=0;i<8;i++){box(.012,.02,.004,gold,[-.105+i*.03,.12,.017],g);box(.012,.02,.004,gold,[-.105+i*.03,-.12,.017],g)}
+});
+// 6 main PCB
+const pcbT=ctex(512,160);
+{const x=pcbT.x;x.fillStyle='#145c3a';x.fillRect(0,0,512,160);x.strokeStyle='rgba(230,190,90,.55)';x.lineWidth=2;for(let i=0;i<40;i++){x.beginPath();let X=Math.random()*512,Y=Math.random()*160;x.moveTo(X,Y);for(let k=0;k<3;k++){X+=(Math.random()-.5)*160;x.lineTo(X,Y);Y+=(Math.random()-.5)*80;x.lineTo(X,Y)}x.stroke()}x.fillStyle='rgba(255,255,255,.7)';x.font='bold 14px monospace';x.fillText('UVC-ISP REV.C',20,150)}
+const chipT=t=>{const c=ctex(128,128);c.x.fillStyle='#141418';c.x.fillRect(0,0,128,128);c.x.fillStyle='#bbb';c.x.font='bold 26px monospace';c.x.fillText(t,14,74);c.x.beginPath();c.x.arc(18,18,6,0,7);c.x.fill();return c.t};
+part('主機板（ISP + USB）','影像訊號處理器負責去馬賽克、降噪、白平衡與 MJPEG/H.264 編碼，再由 USB 控制器以 UVC 協定送到電腦。',[['介面','USB 2.0 UVC'],['輸出','1080p 30 fps'],['功耗','< 1.2 W']],[0,0,-.15],[0,0,-.12],g=>{
+ box(1.55,.48,.035,M(0xffffff,{map:pcbT.t,roughness:.55}),[0,0,0],g);
+ box(.24,.24,.04,M(0xffffff,{map:chipT('ISP'),roughness:.4}),[-.45,0,-.035],g);
+ box(.17,.17,.035,M(0xffffff,{map:chipT('USB'),roughness:.4}),[.42,.06,-.03],g);
+ box(.2,.1,.03,M(0x18181c),[.05,-.12,-.03],g);
+ box(.26,.08,.07,M(0xc9ced6,{metalness:.9,roughness:.3}),[.62,-.12,-.05],g);
+ const cm=M(0xb08a5a,{roughness:.6});for(let i=0;i<10;i++)zc(cyl(.018,.018,.04,cm,[-.7+i*.13,.17,-.03],g,10));
+ for(let i=0;i<6;i++)box(.035,.02,.02,M(0x2a2a2a),[-.2+i*.06,-.17,-.025],g);
+});
+// 7 microphones
+part('雙 MEMS 麥克風','左右兩顆數位麥克風做波束成形，鎖定正前方說話者並抑制鍵盤與冷氣噪音。',[['訊噪比','65 dB'],['取樣率','48 kHz'],['聲道','立體聲']],[0,0,.2],[0,.85,.8],(g,p)=>{
+ p.mics=[-.7,.7].map(x=>{const m=grp([x,-.16,0],g);zc(cyl(.07,.07,.06,M(0xc8ccd2,{metalness:.9,roughness:.25}),[0,0,0],m,24));zc(cyl(.05,.05,.062,M(0x202024,{roughness:.9}),[0,0,.001],m,24));box(.18,.12,.02,M(0x145c3a),[0,0,-.04],m);m.userData.x0=x;return m});
+},.32);
+// 8 status LED
+const pLed=part('狀態指示燈','鏡頭啟用時由硬體線路直接點亮，無法被軟體偷偷關閉。點一下可切換燈色。',[['類型','LED + 導光柱'],['顏色','白 / 藍 / 綠'],['亮度','約 8 mcd']],[-.34,0,.2],[-.55,.62,1.35],(g,p)=>{
+ const m=M(0xffffff,{emissive:0xffffff,emissiveIntensity:2.2});p.ledM=m;const s=sph(.032,m,[0,0,.04],g);s.userData.keepE=true;
+ zc(cyl(.03,.03,.1,GLASS(0xffffff,.5),[0,0,-.02],g,16));box(.08,.08,.02,M(0x145c3a),[0,0,-.08],g);
+ p.light=new THREE.PointLight(0xffffff,.6,1.6,2);p.light.position.set(0,0,.12);g.add(p.light);
+},.25);
+// 9 screws
+part('固定螺絲 ×4','M1.6 自攻螺絲穿過後殼鎖進前框的螺柱，把主機板夾在中間；拆解時會一邊旋轉一邊退出。',[['規格','M1.6 × 4 mm'],['頭型','十字盤頭'],['扭力','0.12 N·m']],[0,0,-.3],[0,0,-.62],(g,p)=>{
+ const sm=M(0xb8bcc4,{metalness:.95,roughness:.25});p.screws=[[-.72,.14],[.72,.14],[-.72,-.14],[.72,-.14]].map(([x,y],i)=>{const s=grp([x,y,0],g);zc(cyl(.035,.035,.02,sm,[0,0,-.04],s,16));zc(cyl(.012,.012,.12,sm,[0,0,.03],s,8));box(.05,.008,.006,M(0x222),[0,0,-.052],s);box(.008,.05,.006,M(0x222),[0,0,-.052],s);s.userData.i=i;return s});
+},.3);
+// 10 rear shell
+part('後殼與散熱格柵','霧面後殼包住整個機身，背面格柵讓 ISP 晶片的熱氣散出，內側有四根螺柱固定主機板。',[['材質','霧面 PC'],['工作溫度','0 – 40 °C'],['重量','42 g']],[0,0,0],[0,0,-1.45],g=>{
+ mesh(ext(rr(BW,BH,BR),.5,.02),M(0x2b2a32,{roughness:.75}),[0,0,0],g);
+ for(let i=0;i<9;i++)box(.04,.26,.02,M(0x121216),[-.32+i*.08,.05,-.265],g);
+ const lt=ctex(256,64);lt.x.fillStyle='#2b2a32';lt.x.fillRect(0,0,256,64);lt.x.fillStyle='#9a96a4';lt.x.font=`700 30px ${FONT}`;lt.x.fillText('FHD 1080p · UVC',16,42);
+ const pl=mesh(new THREE.PlaneGeometry(.6,.15),M(0xffffff,{map:lt.t}),[0,-.18,-.272],g);pl.rotation.y=Math.PI;
+},.45);
+// 11 mount
+part('萬用夾座','鉸鏈可調傾角，前腳壓在螢幕頂端、後片扣住螢幕背面；底部有 1/4 吋三腳架螺孔。',[['傾斜角','0 – 90°'],['螺孔','1/4"-20 UNC'],['止滑','矽膠墊']],[0,-.42,-.05],[0,-.75,-.75],(g,p)=>{
+ const mm=M(0x232229,{roughness:.6});
+ cyl(.07,.07,.56,M(0x55545e,{metalness:.7,roughness:.35}),[0,0,0],g,20).rotation.z=Math.PI/2;
+ box(.5,.08,.2,mm,[0,.06,.05],g);
+ box(.52,.06,.42,mm,[0,-.07,.08],g);box(.5,.015,.38,M(0x0d0d0f,{roughness:1}),[0,-.105,.08],g);
+ p.arm=grp([0,0,-.05],g);box(.5,.4,.06,mm,[0,-.2,-.03],p.arm);box(.5,.06,.12,mm,[0,-.4,.02],p.arm);
+ zc(cyl(.03,.03,.02,M(0xc0c4cc,{metalness:.9}),[0,-.103,.08],g,16)).rotation.x=0;
+},.3);
+// 12 USB cable
+part('USB-C 傳輸線','同一條線傳送影像資料並供電 5 V；內含編織遮蔽層與鋁箔，減少干擾造成的畫面雜訊。',[['長度','1.5 m'],['供電','5 V / 0.5 A'],['接頭','USB-C ↔ USB-A']],[0,-.05,-.25],[0,0,-2.25],g=>{
+ const pts=[[0,0,0],[0,-.03,-.35],[0,-.3,-.75],[.15,-1.1,-.95],[.5,-1.8,-1.2],[1.3,-1.98,-1.7],[2.2,-1.99,-1.9]].map(a=>new THREE.Vector3(...a));
+ mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts),80,.032,10,false),M(0x1b1b20,{roughness:.55}),[0,0,0],g);
+ box(.12,.07,.2,M(0x2a2a30),[0,0,-.02],g);box(.08,.03,.08,M(0xc9ced6,{metalness:.95,roughness:.2}),[0,0,.1],g);
+},.25);
+// explode axis
+const axis=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(0,0,-3.9),new THREE.Vector3(0,0,2.9)]),new THREE.LineDashedMaterial({color:0xff5a4e,dashSize:.12,gapSize:.08,transparent:true,opacity:0}));
+axis.computeLineDistances();W.add(axis);
+
+/* ---------- people ---------- */
+function person(o){
+ const g=grp(o.p);
+ const skin=M(o.skin,{roughness:.6}),shirt=M(o.shirt,{roughness:.8}),pants=M(o.pants,{roughness:.85}),shoe=M(0x1a1a1f,{roughness:.6}),hair=M(o.hair,{roughness:.9});
+ const legs=[-1,1].map(s=>{const hip=grp([s*.11,.92,0],g);cyl(.08,.07,.46,pants,[0,-.23,0],hip,12);const knee=grp([0,-.45,0],hip);cyl(.068,.06,.42,pants,[0,-.21,0],knee,12);box(.14,.08,.27,shoe,[0,-.44,.05],knee);return{hip,knee}});
+ const body=grp([0,.92,0],g);
+ cyl(.17,.16,.18,pants,[0,.06,0],body,16);
+ cyl(.21,.17,.56,shirt,[0,.42,0],body,16);
+ sph(.21,shirt,[0,.68,0],body).scale.set(1,.42,.78);
+ cyl(.05,.055,.12,skin,[0,.78,0],body,10);
+ const head=grp([0,.92,0],body);
+ sph(.14,skin,[0,0,0],head).scale.set(1,1.12,1);
+ const hr=mesh(new THREE.SphereGeometry(.152,20,12,0,Math.PI*2,0,Math.PI*.55),hair,[0,.02,-.012],head);hr.rotation.x=-.35;
+ const em=M(0x141018);[-1,1].forEach(s=>sph(.018,em,[s*.05,.02,.128],head));
+ box(.06,.012,.01,M(0x8a3b3b),[0,-.06,.135],head);
+ if(o.glasses){const gm=M(0x111111,{metalness:.5});[-1,1].forEach(s=>{const r=mesh(new THREE.TorusGeometry(.03,.006,6,16),gm,[s*.05,.02,.14],head)});box(.04,.006,.006,gm,[0,.02,.14],head)}
+ const arms=[-1,1].map(s=>{const sh=grp([s*.25,.64,0],body);cyl(.058,.052,.32,shirt,[0,-.16,0],sh,10);const el=grp([0,-.31,0],sh);cyl(.05,.045,.28,o.sleeve?skin:shirt,[0,-.14,0],el,10);sph(.052,skin,[0,-.31,0],el);return{sh,el}});
+ if(o.badge)box(.08,.1,.01,M(0xffffff,{emissive:0xffffff,emissiveIntensity:.2}),[.1,.52,.18],body);
+ if(o.coat){const cm=M(0xf2f0ec,{roughness:.9});const c=cyl(.225,.25,.7,cm,[0,.3,0],body,16);c.scale.z=.85}
+ const P={g,legs,arms,body,head,head0:new THREE.Vector3(),wave:0,talk:0,name:o.name};
+ pick(g,()=>o.onPick(P),o.name);
+ return P;
+}
+const lines={
+ eng:['這顆 1/2.8 吋背照式 CMOS，每個像素只有 2.9 微米。','對焦環由音圈馬達推動，0.1 秒內完成對焦。','把隱私遮罩推過去，牆上畫面就全黑了。','紅外截止濾光片讓膚色不會偏紅。'],
+ qa:['正在量測畫面延遲：42 ms，合格。','色彩校正通過，色差 ΔE 1.8。','麥克風降噪測試完成。'],
+ op:['直方圖分佈正常，曝光 1/60 秒。','USB 頻寬穩定在 38 Mb/s。','我轉一圈休息一下！']
+};
+const ctr={eng:0,qa:0,op:0};
+const eng=person({p:[4.4,0,-1.2],skin:0xe0b494,shirt:0x2f4f7a,pants:0x2a2a33,hair:0x1c1410,coat:true,badge:true,glasses:true,name:'林工程師',onPick:P=>{P.wave=2.6;say(P,'林工程師',lines.eng[ctr.eng++%lines.eng.length]);sfx.hello()}});
+eng.g.rotation.y=Math.atan2(-4.4,1.2);
+const qa=person({p:[0,0,0],skin:0xc78e6a,shirt:0xff5a4e,pants:0x30303a,hair:0x2a1a12,sleeve:true,name:'測試員小陳',onPick:P=>{P.stop=3.2;P.wave=2.6;say(P,'測試員小陳',lines.qa[ctr.qa++%lines.qa.length]);sfx.hello()}});
+// tablet in qa hand
+box(.22,.3,.015,M(0x111116,{roughness:.3}),[0,-.36,.06],qa.arms[1].el).rotation.x=-1.1;
+const op=person({p:[-5.5,-.42,-4.7],skin:0xf0c8a8,shirt:0x6a5a8c,pants:0x22222a,hair:0x6b3b22,glasses:true,name:'影像分析師',onPick:P=>{gsap.to(chair.rotation,{y:chair.rotation.y+Math.PI*2,duration:2,ease:'power2.inOut'});say(P,'影像分析師',lines.op[ctr.op++%lines.op.length]);sfx.servo()}});
+// chair (operator rotates with it)
+const chair=grp([-5.5,0,-4.7]);
+cyl(.04,.04,.45,M(0x55545e,{metalness:.8}),[0,.25,0],chair,10);
+for(let i=0;i<5;i++){const l=box(.04,.03,.36,M(0x222228),[Math.sin(i*1.256)*.18,.04,Math.cos(i*1.256)*.18],chair);l.rotation.y=i*1.256}
+box(.5,.08,.5,M(0x1f1d25,{roughness:.8}),[0,.5,0],chair);box(.48,.6,.07,M(0x1f1d25,{roughness:.8}),[0,.86,.26],chair);
+chair.add(op.g);op.g.position.set(0,-.42,0);op.g.rotation.y=Math.PI;chair.rotation.y=0;
+op.legs.forEach(l=>{l.hip.rotation.x=-Math.PI/2;l.knee.rotation.x=Math.PI/2});
+
+/* ---------- workstation desk + monitors ---------- */
+const deskM=M(0x3a2f42,{roughness:.6});
+box(3.2,.06,1.1,deskM,[-5.5,.8,-6]);[[-1.5,-.45],[1.5,-.45],[-1.5,.45],[1.5,.45]].forEach(([x,z])=>box(.06,.8,.06,M(0x1a1a1f,{metalness:.6}),[-5.5+x,.4,-6+z]));
+box(.7,.03,.25,M(0x15151a),[-5.5,.845,-5.6]);
+const dash=ctex(512,320),scope=ctex(512,256),gT=ctex(256,256),gI=ctex(256,256),ovl=ctex(512,288),cons=ctex(512,256);
+ovl.t.encoding=THREE.sRGBEncoding;
+const rt=new THREE.WebGLRenderTarget(640,360);rt.texture.encoding=THREE.sRGBEncoding;
+const feedMeshes=[];
+function monitor(w,h,mat,pos,ry,par){const g=grp(pos,par);g.rotation.y=ry||0;box(w+.08,h+.08,.06,M(0x0d0d10,{roughness:.4}),[0,0,0],g);const s=mesh(new THREE.PlaneGeometry(w,h),mat,[0,0,.032],g);s.castShadow=false;cyl(.03,.03,.3,M(0x2a2a30,{metalness:.7}),[0,-h/2-.15,-.04],g,10);box(.3,.02,.2,M(0x2a2a30),[0,-h/2-.3,-.02],g);return s}
+const feedMat=screenMat(rt.texture);
+feedMeshes.push(monitor(1.0,.58,feedMat,[-6.6,1.45,-6.15],.25));
+monitor(1.0,.62,screenMat(dash.t),[-5.5,1.47,-6.25],0);
+monitor(1.0,.5,screenMat(scope.t),[-4.4,1.4,-6.15],-.25);
+
+/* ---------- video wall ---------- */
+box(6.7,3.95,.14,M(0x0d0d10,{roughness:.4}),[.5,4.7,-9.9]);
+const big=mesh(new THREE.PlaneGeometry(6.4,3.6),feedMat,[.5,4.7,-9.82]);big.castShadow=false;feedMeshes.push(big);
+const ovp=mesh(new THREE.PlaneGeometry(6.4,3.6),new THREE.MeshBasicMaterial({map:ovl.t,transparent:true,toneMapped:false,depthWrite:false}),[.5,4.7,-9.81]);ovp.castShadow=false;ovp.raycast=()=>{};
+[[4.75,5.55,gT],[4.75,3.85,gI]].forEach(([x,y,t])=>{cyl(.7,.7,.1,M(0x0d0d10),[x,y,-9.92],null,40).rotation.x=Math.PI/2;const d=mesh(new THREE.CircleGeometry(.64,48),screenMat(t.t),[x,y,-9.86]);d.castShadow=false});
+// wall fan
+const fan=grp([-6.2,3.9,-9.85]);
+mesh(new THREE.TorusGeometry(.8,.06,8,40),M(0x3a3a44,{metalness:.6}),[0,0,0],fan);
+cyl(.12,.12,.12,M(0x2a2a30,{metalness:.7}),[0,0,0],fan,16).rotation.x=Math.PI/2;
+const blades=grp([0,0,.06],fan);for(let i=0;i<5;i++){const b=box(.18,.7,.02,M(0xc8ccd2,{metalness:.5,roughness:.4}),[0,.38,0],grp(null,blades));b.parent.rotation.z=i*Math.PI*2/5;b.rotation.y=.4}
+fan.userData.spd=6;pick(fan,()=>{fan.userData.spd=fan.userData.spd>3?1:6;sfx.click()},'排風扇');
+
+/* ---------- control console (podium) ---------- */
+const pod=grp([4.1,0,2.4]);pod.rotation.y=-.95;
+box(1,1.05,.65,M(0x2e2537,{roughness:.5,metalness:.2}),[0,.525,0],pod);
+const top=grp([0,1.12,0],pod);top.rotation.x=-.6;box(1.05,.08,.72,M(0x1a1620),[0,0,0],top);
+const cs=mesh(new THREE.PlaneGeometry(.9,.45),screenMat(cons.t),[0,.045,-.03],top);cs.rotation.x=-Math.PI/2;cs.castShadow=false;
+const bigBtn=cyl(.07,.08,.05,M(0xff5a4e,{emissive:0xff5a4e,emissiveIntensity:.6}),[.36,.06,.25],top,20);
+[[-.22,gT],[.22,gI]].forEach(([x,t])=>{const d=mesh(new THREE.CircleGeometry(.17,40),screenMat(t.t),[x,.62,.33],pod);d.castShadow=false;mesh(new THREE.TorusGeometry(.175,.015,8,40),M(0xc8ccd2,{metalness:.9}),[x,.62,.33],pod)});
+pick(pod,()=>{toggleExplode();gsap.fromTo(bigBtn.position,{y:.03},{y:.06,duration:.3});sfx.click()},'控制台');
+
+/* ---------- robot arm ---------- */
+const rob=grp([4.7,0,-3.6]);
+const rc=M(0xff5a4e,{roughness:.45,metalness:.3}),rj=M(0x26242c,{metalness:.6,roughness:.35});
+cyl(.5,.6,.3,rj,[0,.15,0],rob,32);
+const turret=grp([0,.3,0],rob);cyl(.38,.42,.3,rc,[0,.15,0],turret,32);
+const shoulder=grp([0,.4,0],turret);cyl(.17,.17,.5,rj,[0,0,0],shoulder,20).rotation.z=Math.PI/2;
+box(.24,1.3,.24,rc,[0,.65,0],shoulder);
+const elbow=grp([0,1.3,0],shoulder);cyl(.14,.14,.42,rj,[0,0,0],elbow,20).rotation.z=Math.PI/2;
+box(.18,1.05,.18,rc,[0,.52,0],elbow);
+const wrist=grp([0,1.05,0],elbow);sph(.12,rj,[0,0,0],wrist);
+box(.3,.08,.16,rj,[0,.1,0],wrist);
+const fingers=[-1,1].map(s=>box(.04,.2,.1,rj,[s*.1,.24,0],wrist));
+const rlamp=sph(.04,M(0x3fd0c9,{emissive:0x3fd0c9,emissiveIntensity:2}),[0,.2,.13],turret);
+rob.userData.spin=0;pick(rob,()=>{gsap.to(turret.rotation,{y:turret.rotation.y+Math.PI*2,duration:1.8,ease:'power2.inOut'});rob.userData.boost=2.2;sfx.servo()},'機械手臂');
+
+/* ---------- conveyor with packages ---------- */
+const belt=ctex(128,32);belt.x.fillStyle='#1c1b20';belt.x.fillRect(0,0,128,32);belt.x.fillStyle='#2e2c34';for(let i=0;i<128;i+=16)belt.x.fillRect(i,0,6,32);belt.t.wrapS=THREE.RepeatWrapping;belt.t.repeat.set(16,1);
+const CV={x0:-1.5,x1:9.5,z:-7.3,y:.9};
+box(11,.06,.85,M(0xffffff,{map:belt.t,roughness:.9}),[4,CV.y,CV.z]);
+box(11,.18,.08,M(0x55545e,{metalness:.7}),[4,CV.y-.02,CV.z-.46]);box(11,.18,.08,M(0x55545e,{metalness:.7}),[4,CV.y-.02,CV.z+.46]);
+const rollers=[];for(let i=0;i<12;i++){const r=cyl(.06,.06,.85,M(0x8a8d95,{metalness:.8,roughness:.3}),[-1.4+i*.98,CV.y-.09,CV.z],null,12);r.rotation.x=Math.PI/2;rollers.push(r)}
+for(let i=0;i<6;i++){box(.08,CV.y-.1,.08,M(0x2a2a30),[-1.2+i*2.1,(CV.y-.1)/2,CV.z-.4]);box(.08,CV.y-.1,.08,M(0x2a2a30),[-1.2+i*2.1,(CV.y-.1)/2,CV.z+.4])}
+const pkT=ctex(256,160);{const x=pkT.x;x.fillStyle='#d7b98c';x.fillRect(0,0,256,160);x.fillStyle='#1d1622';x.font=`900 46px ${FONT}`;x.fillText('WEBCAM',20,70);x.font=`700 26px ${FONT}`;x.fillText('FHD 1080p',22,112);x.fillStyle='#ff5a4e';x.fillRect(0,140,256,20)}
+const pkM=M(0xffffff,{map:pkT.t,roughness:.85});
+const pkgs=[];for(let i=0;i<7;i++)pkgs.push(box(.6,.4,.5,pkM,[CV.x0+i*1.6,CV.y+.23,CV.z]));
+CV.spd=.55;
+pkgs.forEach(p=>pick(p,()=>{CV.spd=CV.spd>.3?.12:.55;sfx.click();},'輸送帶'));
+// gate scanner over conveyor
+const gate=grp([6.5,0,CV.z]);box(.12,2,.12,M(0x2a2a30),[0,1,-.6],gate);box(.12,2,.12,M(0x2a2a30),[0,1,.6],gate);box(.2,.2,1.36,M(0x2e2537),[0,2,0],gate);
+const scanBar=box(.03,.03,1.1,M(0x3fd0c9,{emissive:0x3fd0c9,emissiveIntensity:2.5}),[0,1.88,0],gate);
+
+/* ---------- turntable with finished product ---------- */
+const tt=grp([-4.6,0,2.8]);
+cyl(.55,.65,1,M(0x2e2537,{roughness:.5,metalness:.2}),[0,.5,0],tt,32);
+const disk=grp([0,1.04,0],tt);cyl(.5,.5,.06,M(0x15151a,{metalness:.6,roughness:.3}),[0,0,0],disk,40);
+mesh(new THREE.TorusGeometry(.5,.012,6,48),M(0x3fd0c9,{emissive:0x3fd0c9,emissiveIntensity:1.6}),[0,.03,0],disk).rotation.x=Math.PI/2;
+{const mini=grp([0,.42,0],disk);mini.scale.setScalar(.42);
+ mesh(ext(rr(BW,BH,BR),.5,.02),M(0x1b1a20,{roughness:.4}),[0,0,0],mini);
+ mesh(ext(rr(BW-.04,BH-.04,BR-.02),.02,.01),M(0x0b0b0e,{roughness:.15,metalness:.3}),[0,0,.27],mini);
+ zc(cyl(.2,.2,.06,M(0x15151a,{metalness:.5}),[0,0,.29],mini,32));zc(cyl(.15,.15,.02,GLASS(0x5a7aff,.8),[0,0,.32],mini,32));
+ sph(.03,M(0xffffff,{emissive:0xffffff,emissiveIntensity:2}),[-.34,0,.29],mini);
+ box(.5,.3,.4,M(0x232229),[0,-.45,-.05],mini);}
+tt.userData.spd=.6;pick(tt,()=>{tt.userData.spd=tt.userData.spd<1?2.6:.6;sfx.click()},'展示轉盤');
+
+/* ---------- server rack ---------- */
+const rack=grp([8.4,0,-8.6]);box(1.2,2.4,1,M(0x16141a,{roughness:.5,metalness:.4}),[0,1.2,0],rack);
+const rackLeds=[];for(let r=0;r<8;r++){box(1.05,.22,.02,M(0x24222a),[0,.35+r*.26,.51],rack);for(let k=0;k<4;k++){const m=M(0x3fd0c9,{emissive:0x3fd0c9,emissiveIntensity:1});const l=box(.04,.04,.02,m,[-.4+k*.08,.35+r*.26,.53],rack);l.castShadow=false;rackLeds.push(m)}}
+pick(rack,()=>{rackLeds.forEach(m=>m.emissive.setHex(m.emissive.getHex()===0x3fd0c9?0xff5a4e:0x3fd0c9));sfx.click()},'伺服器');
+
+/* ---------- overhead rotating light ring ---------- */
+const ring=grp([0,6.6,0]);
+mesh(new THREE.TorusGeometry(2.3,.07,10,80),M(0xe8e3ec,{emissive:0xffffff,emissiveIntensity:.5,metalness:.4}),[0,0,0],ring).rotation.x=Math.PI/2;
+for(let i=0;i<4;i++){const a=i*Math.PI/2,f=grp([Math.cos(a)*2.3,-.1,Math.sin(a)*2.3],ring);const c=cyl(.12,.18,.36,M(0x1d1b22,{metalness:.6}),[0,-.1,0],f,16);c.rotation.z=Math.cos(a)*.5;c.rotation.x=-Math.sin(a)*.5;}
+[[-1,1],[1,1],[-1,-1],[1,-1]].forEach(([a,b])=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a*1.6,6.6,b*1.6),new THREE.Vector3(a*1.6,11,b*1.6)]),new THREE.LineBasicMaterial({color:0x5a4f66}));S.add(l)});
+
+/* ---------- live feed camera ---------- */
+const FC=new THREE.PerspectiveCamera(68,16/9,.05,60);
+
+/* ---------- sound (Tone.js) ---------- */
+let snd=null,sndOn=false;
+async function startSound(){
+ if(!window.Tone)return false;
+ await Tone.start();
+ if(!snd){
+  const out=new Tone.Volume(-6).toDestination();
+  const rev=new Tone.Reverb({decay:2.4,wet:.25}).connect(out);
+  const pluck=new Tone.PolySynth(Tone.Synth,{oscillator:{type:'triangle'},envelope:{attack:.005,decay:.3,sustain:0,release:.5}}).connect(rev);pluck.volume.value=-6;
+  const nz=new Tone.Noise('pink'),nf=new Tone.Filter(400,'bandpass'),ng=new Tone.Gain(0).connect(rev);nz.connect(nf);nf.connect(ng);nz.start();
+  const hum=new Tone.Noise('brown'),hf=new Tone.Filter(160,'lowpass'),hg=new Tone.Gain(.06).connect(out);hum.connect(hf);hf.connect(hg);hum.start();
+  const tick=new Tone.MembraneSynth({pitchDecay:.008,octaves:2,envelope:{attack:.001,decay:.08,sustain:0}}).connect(out);tick.volume.value=-10;
+  const servo=new Tone.FMSynth({harmonicity:2,modulationIndex:4,envelope:{attack:.08,decay:.3,sustain:.5,release:.4}}).connect(rev);servo.volume.value=-18;
+  const meter=new Tone.Meter({smoothing:.85,normalRange:true});out.connect(meter);
+  snd={out,pluck,ng,nf,tick,servo,meter};
+ }
+ snd.out.mute=false;return true;
+}
+const SC=['C5','D5','E5','G5','A5','C6','D6','E6','G6','A6','C7','D7'];
+const sfx={
+ ok:()=>snd&&sndOn&&window.Tone,
+ part(i){if(!this.ok())return;snd.pluck.triggerAttackRelease([SC[i%12]],'16n')},
+ click(){if(!this.ok())return;snd.tick.triggerAttackRelease('C4','32n')},
+ whoosh(up){if(!this.ok())return;const n=Tone.now();snd.ng.gain.cancelScheduledValues(n);snd.ng.gain.setValueAtTime(0,n);snd.ng.gain.linearRampToValueAtTime(.7,n+.35);snd.ng.gain.linearRampToValueAtTime(0,n+1.6);snd.nf.frequency.cancelScheduledValues(n);snd.nf.frequency.setValueAtTime(up?250:2600,n);snd.nf.frequency.exponentialRampToValueAtTime(up?2600:250,n+1.5)},
+ servo(){if(!this.ok())return;const n=Tone.now();snd.servo.triggerAttackRelease('A2',1.2,n);snd.servo.frequency.setValueAtTime(110,n);snd.servo.frequency.exponentialRampToValueAtTime(220,n+.9)},
+ hello(){if(!this.ok())return;const n=Tone.now();['E5','G5','C6'].forEach((p,i)=>snd.pluck.triggerAttackRelease(p,'16n',n+i*.11))},
+ shutter(){if(!this.ok())return;const n=Tone.now();snd.tick.triggerAttackRelease('G3','32n',n);snd.tick.triggerAttackRelease('C3','32n',n+.09)}
+};
+
+/* ---------- state ---------- */
+const E={t:0},ST={shut:0,sel:-1,ledC:0};
+const LEDC=[0xffffff,0x4aa8ff,0x57e08a];
+
+/* ---------- UI: chips, labels ---------- */
+const chipsEl=$('#chips'),labEl=$('#labels');
+chipsEl.innerHTML=parts.map((p,i)=>`<button class="chip" data-i="${i}">${i+1}. ${p.name}</button>`).join('');
+labEl.innerHTML=parts.map((p,i)=>`<div class="lab" tabindex="0" role="button" data-i="${i}"><i>${i+1}</i><span>${p.name}</span></div>`).join('');
+const labs=[...labEl.children],chips=[...chipsEl.children];
+chipsEl.addEventListener('click',e=>{const b=e.target.closest('.chip');if(b)select(+b.dataset.i)});
+labEl.addEventListener('click',e=>{const b=e.target.closest('.lab');if(b)select(+b.dataset.i)});
+labEl.addEventListener('keydown',e=>{const b=e.target.closest('.lab');if(b&&(e.key==='Enter'||e.key===' ')){e.preventDefault();select(+b.dataset.i)}});
+
+function setExplode(v,d=1.6){gsap.killTweensOf(E);if(Math.abs(v-E.t)>.05)sfx.whoosh(v>E.t);gsap.to(E,{t:v,duration:RM?.01:d,ease:'power3.inOut'})}
+function toggleExplode(){setExplode(E.t>.5?0:1);if(E.t>.5)deselect()}
+function fly(p,t,d=1.3){gsap.to(C.position,{x:p.x,y:p.y,z:p.z,duration:RM?.01:d,ease:'power2.inOut'});gsap.to(CT.target,{x:t.x,y:t.y,z:t.z,duration:RM?.01:d,ease:'power2.inOut'})}
+const v3=new THREE.Vector3(),v4=new THREE.Vector3();
+function select(i){
+ if(i===ST.sel&&!$('#info').hidden){return}
+ ST.sel=i;const p=parts[i];
+ if(E.t<.9)setExplode(1,1.2);
+ const tp=W.localToWorld(p.base.clone().add(p.off));
+ const dir=WF.clone().multiplyScalar(.55).add(new THREE.Vector3(-WF.z,0,WF.x).multiplyScalar(.85)).add(new THREE.Vector3(0,.42,0)).normalize();
+ fly(tp.clone().addScaledVector(dir,NARROW()?4.6:3.3),tp);
+ $('#info').hidden=false;$('#iN').textContent=`部件 ${i+1} / ${parts.length}`;$('#iT').textContent=p.name;$('#iD').textContent=p.role;
+ $('#iS').innerHTML=p.spec.map(s=>`<li><span>${s[0]}</span><b>${s[1]}</b></li>`).join('');
+ labs.forEach((l,k)=>l.classList.toggle('sel',k===i));chips.forEach((c,k)=>{c.classList.toggle('on',k===i)});chips[i].scrollIntoView({inline:'center',block:'nearest',behavior:RM?'auto':'smooth'});
+ parts.forEach((q,k)=>q.g.traverse(o=>{if(o.isMesh&&o.userData.e0!==undefined){o.material.emissive.setHex(k===i?0xff5a4e:o.userData.e0);o.material.emissiveIntensity=k===i?.25:o.userData.ei}}));
+ if(i===pShut.i)toggleShutter();
+ if(i===pLed.i){ST.ledC=(ST.ledC+1)%3;pLed.ledM.emissive.setHex(LEDC[ST.ledC]);pLed.light.color.setHex(LEDC[ST.ledC])}
+ sfx.part(i);layout();
+}
+function deselect(){ST.sel=-1;$('#info').hidden=true;labs.forEach(l=>l.classList.remove('sel'));chips.forEach(c=>c.classList.remove('on'));parts.forEach(q=>q.g.traverse(o=>{if(o.isMesh&&o.userData.e0!==undefined){o.material.emissive.setHex(o.userData.e0);o.material.emissiveIntensity=o.userData.ei}}))}
+function toggleShutter(){gsap.to(ST,{shut:ST.shut>.5?0:1,duration:RM?.01:.5,ease:'power2.inOut'});$('#bShut').classList.toggle('on',ST.shut<.5);sfx.shutter()}
+function home(){deselect();fly(homePos(),HOME.t,1.4)}
+
+$('#bHome').onclick=home;
+$('#bExp').onclick=()=>toggleExplode();
+$('#rExp').oninput=e=>{gsap.killTweensOf(E);E.t=+e.target.value};
+$('#bShut').onclick=toggleShutter;
+$('#bRot').onclick=e=>{CT.autoRotate=!CT.autoRotate;e.currentTarget.classList.toggle('on',CT.autoRotate)};
+$('#bSnd').onclick=async e=>{const b=e.currentTarget;if(!sndOn){try{sndOn=await startSound()}catch(err){sndOn=false}if(sndOn){b.classList.add('on');b.textContent='關閉聲音';sfx.hello()}else b.textContent='無法播放聲音'}else{sndOn=false;if(snd)snd.out.mute=true;b.classList.remove('on');b.textContent='開啟聲音'}};
+$('#iX').onclick=deselect;
+$('#iP').onclick=()=>select((ST.sel+parts.length-1)%parts.length);
+$('#iF').onclick=()=>select((ST.sel+1)%parts.length);
+addEventListener('keydown',e=>{if(e.target.closest&&e.target.closest('input'))return;if(e.key==='Escape')home();else if(e.key==='ArrowRight')select((ST.sel+1)%parts.length);else if(e.key==='ArrowLeft')select((ST.sel+parts.length-1+(ST.sel<0?1:0))%parts.length)});
+
+/* ---------- speech bubbles ---------- */
+const bubs=[];
+function say(P,who,text){let b=bubs.find(x=>x.P===P);if(!b){const el=document.createElement('div');el.className='bub';$('#bubbles').appendChild(el);b={P,el};bubs.push(b)}b.el.innerHTML='';const n=document.createElement('b');n.textContent=who;b.el.append(n,document.createTextNode(text));b.until=performance.now()+4200;b.el.style.opacity=1}
+
+/* ---------- picking ---------- */
+const ray=new THREE.Raycaster(),ndc=new THREE.Vector2();let down=null;
+function hitAt(cx,cy){ndc.set(cx/innerWidth*2-1,-(cy/innerHeight)*2+1);ray.setFromCamera(ndc,C);const h=ray.intersectObjects(pickables,true);for(const it of h){let o=it.object;while(o&&!o.userData.pick)o=o.parent;if(o)return o}return null}
+R.domElement.addEventListener('pointerdown',e=>{down={x:e.clientX,y:e.clientY,t:performance.now()}});
+R.domElement.addEventListener('pointerup',e=>{if(!down)return;const d=Math.hypot(e.clientX-down.x,e.clientY-down.y);if(d<7&&performance.now()-down.t<600){const o=hitAt(e.clientX,e.clientY);if(o)o.userData.pick()}down=null});
+let hovT=0;R.domElement.addEventListener('pointermove',e=>{if(e.pointerType!=='mouse'||e.buttons)return;const n=performance.now();if(n-hovT<80)return;hovT=n;const o=hitAt(e.clientX,e.clientY);R.domElement.style.cursor=o?'pointer':'grab';R.domElement.title=o?o.userData.pname:''});
+
+/* ---------- screens drawing ---------- */
+const hist={bw:[]};for(let i=0;i<80;i++)hist.bw.push(36);
+const live={tmp:39,cur:290,exp:60,foc:.62,bw:38,fps:60};
+function drawDash(T){
+ const x=dash.x;x.fillStyle='#0e1114';x.fillRect(0,0,512,320);
+ x.fillStyle='#f4eff6';x.font=`700 24px ${FONT}`;x.fillText('ISP 影像監看',20,36);
+ x.fillStyle=Math.sin(T*4)>0?'#ff5a4e':'#4a2020';x.beginPath();x.arc(486,28,8,0,7);x.fill();
+ x.strokeStyle='#2a3036';x.strokeRect(20,52,280,130);
+ [['#ff5a4e',0],['#57e08a',1.7],['#4aa8ff',3.3]].forEach(([c,ph])=>{x.beginPath();x.moveTo(20,182);for(let i=0;i<=56;i++){const u=i/56,m=.42+.1*Math.sin(T*.6+ph)+(ST.shut>.5?-.35:0),v=Math.exp(-((u-m)**2)/.025)*.85+.12*Math.exp(-((u-.85)**2)/.006)+.05*Math.sin(i*1.3+T*3+ph);x.lineTo(20+u*280,182-Math.max(0,v)*120)}x.lineTo(300,182);x.closePath();x.globalAlpha=.25;x.fillStyle=c;x.fill();x.globalAlpha=1;x.strokeStyle=c;x.lineWidth=2;x.stroke()});
+ x.fillStyle='#8b93a0';x.font=`400 14px ${FONT}`;x.fillText('RGB 直方圖',24,72);
+ const rows=[['解析度','1920×1080'],['幀率',ST.shut>.5?'0.00':'29.97 fps'],['曝光','1/'+live.exp+' s'],['ISO',String(200+Math.round(E.t*0)+Math.round(Math.sin(T*.3)*60+200))],['白平衡',Math.round(5000+Math.sin(T*.2)*300)+' K'],['對焦',live.foc.toFixed(2)+' m']];
+ rows.forEach((r,i)=>{x.fillStyle='#8b93a0';x.font=`400 15px ${FONT}`;x.fillText(r[0],320,72+i*21);x.fillStyle='#f4eff6';x.font=`700 15px ${FONT}`;x.textAlign='right';x.fillText(r[1],494,72+i*21);x.textAlign='left'});
+ x.fillStyle='#8b93a0';x.font=`400 14px ${FONT}`;x.fillText('USB 位元率 Mb/s',20,212);
+ x.beginPath();hist.bw.forEach((v,i)=>{const X=20+i*(280/79),Y=300-(v/60)*80;i?x.lineTo(X,Y):x.moveTo(X,Y)});x.strokeStyle='#ffd23f';x.lineWidth=2;x.stroke();
+ x.fillStyle='#ffd23f';x.font=`700 20px ${FONT}`;x.fillText(live.bw.toFixed(1),240,212);
+ x.fillStyle='#8b93a0';x.font=`400 14px ${FONT}`;x.fillText('麥克風 L / R',320,212);
+ const lv=(sndOn&&snd)?Math.min(1,snd.meter.getValue()*3+.05):.35+.3*Math.abs(Math.sin(T*3.1));
+ [0,1].forEach(k=>{const v=Math.max(.05,Math.min(1,lv*(k?.9:1)+.08*Math.sin(T*9+k)));x.fillStyle='#262b30';x.fillRect(320,226+k*34,174,22);const g=x.createLinearGradient(320,0,494,0);g.addColorStop(0,'#57e08a');g.addColorStop(.7,'#ffd23f');g.addColorStop(1,'#ff5a4e');x.fillStyle=g;x.fillRect(320,226+k*34,174*v,22)});
+ dash.t.needsUpdate=true;
+}
+function drawScope(T){
+ const x=scope.x;x.fillStyle='#071012';x.fillRect(0,0,512,256);x.strokeStyle='#14302e';x.lineWidth=1;
+ for(let i=0;i<=10;i++){x.beginPath();x.moveTo(i*51.2,0);x.lineTo(i*51.2,256);x.stroke()}for(let i=0;i<=8;i++){x.beginPath();x.moveTo(0,i*32);x.lineTo(512,i*32);x.stroke()}
+ const bit=i=>((Math.sin(i*12.9898+Math.floor(T*6)*78.233)*43758.5453)%1+1)%1>.5;
+ [[ '#3fd0c9',90,1],['#ffd23f',170,-1]].forEach(([c,y0,s])=>{x.beginPath();for(let X=0;X<512;X++){const i=Math.floor((X+T*240)/16);const b=bit(i)?1:-1;const ed=((X+T*240)%16)<2?.4:1;const n=Math.sin(X*.9+T*40)*1.5;x.lineTo(X,y0-b*s*28*ed+n)}x.strokeStyle=c;x.lineWidth=2;x.stroke()});
+ x.fillStyle='#3fd0c9';x.font=`700 18px ${FONT}`;x.fillText('USB D+',12,24);x.fillStyle='#ffd23f';x.fillText('USB D−',12,246);
+ x.fillStyle='#d9e4e4';x.textAlign='right';x.fillText('480 Mb/s 差動訊號',500,24);x.textAlign='left';
+ scope.t.needsUpdate=true;
+}
+function drawGauge(G,val,min,max,label,unit,warn){
+ const x=G.x;x.clearRect(0,0,256,256);x.fillStyle='#f4eff6';x.beginPath();x.arc(128,128,124,0,7);x.fill();
+ const a0=Math.PI*.75,a1=Math.PI*2.25;x.lineWidth=14;x.strokeStyle='#e2dbe6';x.beginPath();x.arc(128,128,96,a0,a1);x.stroke();
+ x.strokeStyle='#ff5a4e';x.beginPath();x.arc(128,128,96,a0+(a1-a0)*warn,a1);x.stroke();
+ x.strokeStyle='#1d1622';x.lineWidth=3;for(let i=0;i<=10;i++){const a=a0+(a1-a0)*i/10;x.beginPath();x.moveTo(128+Math.cos(a)*78,128+Math.sin(a)*78);x.lineTo(128+Math.cos(a)*(i%5?86:90),128+Math.sin(a)*(i%5?86:90));x.stroke()}
+ x.fillStyle='#1d1622';x.font=`700 15px ${FONT}`;x.textAlign='center';[0,5,10].forEach(i=>{const a=a0+(a1-a0)*i/10;x.fillText(Math.round(min+(max-min)*i/10),128+Math.cos(a)*62,134+Math.sin(a)*62)});
+ x.font=`700 18px ${FONT}`;x.fillText(label,128,180);x.font=`900 26px ${FONT}`;x.fillText(val.toFixed(unit==='°C'?1:0)+' '+unit,128,212);x.textAlign='left';
+ const u=Math.max(0,Math.min(1,(val-min)/(max-min))),a=a0+(a1-a0)*u;x.strokeStyle='#ff5a4e';x.lineWidth=5;x.beginPath();x.moveTo(128-Math.cos(a)*14,128-Math.sin(a)*14);x.lineTo(128+Math.cos(a)*84,128+Math.sin(a)*84);x.stroke();x.fillStyle='#1d1622';x.beginPath();x.arc(128,128,10,0,7);x.fill();
+ G.t.needsUpdate=true;
+}
+function drawConsole(T){
+ const x=cons.x;x.fillStyle='#120f16';x.fillRect(0,0,512,256);x.fillStyle='#f4eff6';x.font=`700 26px ${FONT}`;x.fillText('展台控制',20,40);
+ x.fillStyle='#8b93a0';x.font=`400 18px ${FONT}`;x.fillText('拆解程度',20,86);x.fillStyle='#2a2430';x.fillRect(20,100,472,26);x.fillStyle='#ff5a4e';x.fillRect(20,100,472*E.t,26);
+ x.fillStyle='#f4eff6';x.font=`900 34px ${FONT}`;x.textAlign='right';x.fillText(Math.round(E.t*100)+'%',492,86);x.textAlign='left';
+ x.fillStyle='#8b93a0';x.font=`400 18px ${FONT}`;x.fillText('隱私遮罩：'+(ST.shut>.5?'關閉鏡頭':'開啟'),20,170);x.fillText('選取部件：'+(ST.sel>=0?parts[ST.sel].name:'無'),20,200);
+ x.fillStyle='#ff5a4e';x.font=`700 18px ${FONT}`;x.fillText('點擊控制台 → 拆解 / 組合',20,238);
+ cons.t.needsUpdate=true;
+}
+const tmpV=new THREE.Vector3();
+function drawOverlay(T){
+ const x=ovl.x;x.clearRect(0,0,512,288);
+ if(ST.shut>.02){x.fillStyle=`rgba(0,0,0,${Math.min(1,ST.shut*1.05)})`;x.fillRect(0,0,512,288)}
+ if(ST.shut>.5){x.fillStyle='#f4eff6';x.font=`700 30px ${FONT}`;x.textAlign='center';x.fillText('隱私遮罩已關閉鏡頭',256,140);x.font=`400 18px ${FONT}`;x.fillStyle='#bcb0c5';x.fillText('點「隱私遮罩」重新開啟',256,172);x.textAlign='left'}
+ else{
+  [eng,qa].forEach(P=>{P.head.getWorldPosition(tmpV);const d=tmpV.distanceTo(FC.position);tmpV.project(FC);if(tmpV.z<1&&Math.abs(tmpV.x)<.95&&Math.abs(tmpV.y)<.95){const X=(tmpV.x+1)/2*512,Y=(1-tmpV.y)/2*288,s=260/d;x.strokeStyle='#57e08a';x.lineWidth=2;x.strokeRect(X-s/2,Y-s*.6,s,s*1.2);x.fillStyle='#57e08a';x.font=`700 13px ${FONT}`;x.fillText('人臉 '+(96+Math.round(Math.sin(T*2)*2))+'%',X-s/2,Y-s*.6-5)}});
+ }
+ x.fillStyle='rgba(0,0,0,.45)';x.fillRect(0,0,512,26);x.fillStyle=Math.sin(T*4)>0?'#ff5a4e':'#6a2a26';x.beginPath();x.arc(14,13,6,0,7);x.fill();
+ x.fillStyle='#fff';x.font=`700 14px ${FONT}`;x.fillText('LIVE · 1080p 30fps',26,18);
+ const d=new Date();x.textAlign='right';x.fillText(d.toLocaleTimeString('zh-TW',{hour12:false}),504,18);x.textAlign='left';
+ ovl.t.needsUpdate=true;
+}
+function drawStatic(){drawSign();drawBP()}
+drawStatic();if(document.fonts)document.fonts.ready.then(drawStatic);
+
+/* ---------- layout of DOM panels ---------- */
+function layout(){const bh=$('#bar').offsetHeight;chipsEl.style.bottom=(bh+(NARROW()?12:20))+'px';const cb=bh+(NARROW()?12:20)+chipsEl.offsetHeight+8;$('#info').style.bottom=cb+'px';$('#tip').style.bottom=cb+'px'}
+addEventListener('resize',()=>{C.aspect=innerWidth/innerHeight;C.updateProjectionMatrix();R.setSize(innerWidth,innerHeight);layout()});
+layout();
+
+/* ---------- animation loop ---------- */
+const clock=new THREE.Clock();let T=0,frame=0,fpsAcc=0,fpsN=0,qaS=0;
+const hudEls={f:$('#hFps'),t:$('#hTmp'),e:$('#hExp'),o:$('#hFoc'),b:$('#hBw'),x:$('#hEx')};
+const rngEl=$('#rExp'),bExp=$('#bExp');
+function animPerson(P,dt,walking,ph){
+ const s=walking?Math.sin(ph):0;
+ P.legs[0].hip.rotation.x=s*.5;P.legs[1].hip.rotation.x=-s*.5;
+ P.legs[0].knee.rotation.x=walking?Math.max(0,-Math.cos(ph))*.7:0;P.legs[1].knee.rotation.x=walking?Math.max(0,Math.cos(ph))*.7:0;
+ P.body.position.y=.92+(walking?Math.abs(Math.cos(ph))*.03:Math.sin(T*1.8)*.006);
+ if(P.wave>0){P.wave-=dt;P.arms[0].sh.rotation.z=THREE.MathUtils.lerp(P.arms[0].sh.rotation.z,-2.6,.2);P.arms[0].sh.rotation.x=0;P.arms[0].el.rotation.z=-.4+Math.sin(T*12)*.45}
+ else{P.arms[0].sh.rotation.z=THREE.MathUtils.lerp(P.arms[0].sh.rotation.z,-.06,.15);P.arms[0].el.rotation.z*=.85;P.arms[0].sh.rotation.x=-s*.4}
+ if(!P.hold)P.arms[1].sh.rotation.x=s*.4;
+ P.arms[1].sh.rotation.z=.06;
+}
+qa.hold=true;qa.arms[1].sh.rotation.x=-.5;qa.arms[1].el.rotation.x=-1.1;
+function loop(){
+ requestAnimationFrame(loop);
+ const dt=Math.min(clock.getDelta(),.05);T+=dt;frame++;fpsAcc+=dt;fpsN++;
+ const t=E.t;
+ // parts
+ pShut.extra.x=-.5*ST.shut;
+ parts.forEach(p=>{p.g.position.copy(p.base).addScaledVector(p.off,t).add(p.extra)});
+ pLens.ring.rotation.y=live.foc*6;
+ pLens.els.forEach((e,i)=>e.position.z=e.userData.z0+(3-i)*.11*t);
+ parts[6].mics.forEach(m=>m.position.x=m.userData.x0*(1+.35*t));
+ parts[8].screws.forEach(s=>{s.position.z=-t*s.userData.i*.06;s.rotation.z=t*14});
+ parts[10].arm.rotation.x=t*(.35+.25*Math.sin(T*1.2));
+ pLed.ledM.emissiveIntensity=1.6+Math.sin(T*3)*.6;
+ axis.material.opacity=t*.7;
+ if(ST.sel>=0){const pulse=.18+.14*Math.sin(T*5);parts[ST.sel].g.traverse(o=>{if(o.isMesh&&o.userData.e0!==undefined)o.material.emissiveIntensity=pulse})}
+ // world
+ ring.rotation.y+=dt*.25;ringGlow.material.emissiveIntensity=1.1+Math.sin(T*1.5)*.4;
+ blades.rotation.z-=dt*fan.userData.spd;
+ disk.rotation.y+=dt*tt.userData.spd;
+ belt.t.offset.x-=dt*CV.spd*1.45;rollers.forEach(r=>r.rotation.y-=dt*CV.spd*16);
+ pkgs.forEach(p=>{p.position.x+=dt*CV.spd;if(p.position.x>CV.x1)p.position.x-=CV.x1-CV.x0});
+ scanBar.position.y=1.15+Math.abs(Math.sin(T*1.6))*.75;
+ const rb=rob.userData.boost||1;rob.userData.boost=Math.max(1,rb-dt);
+ shoulder.rotation.z=-.45+Math.sin(T*.7*rb)*.3;elbow.rotation.z=1.25+Math.sin(T*.9*rb+1)*.35;wrist.rotation.z=.5+Math.sin(T*1.1*rb)*.4;wrist.rotation.y+=dt*1.5*rb;
+ turret.rotation.y+=dt*.25*rb;
+ const g=.05+Math.abs(Math.sin(T*1.4))*.06;fingers[0].position.x=-g;fingers[1].position.x=g;
+ rlamp.material.emissiveIntensity=1+Math.sin(T*6);
+ if(frame%6===0)rackLeds.forEach(m=>m.emissiveIntensity=Math.random()>.35?1.6:.15);
+ // people
+ animPerson(eng,dt,false,0);eng.head.rotation.y=Math.sin(T*.5)*.25;
+ if(qa.stop>0){qa.stop-=dt;const want=Math.atan2(C.position.x-qa.g.position.x,C.position.z-qa.g.position.z);let d=want-qa.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));qa.g.rotation.y+=d*.12;animPerson(qa,dt,false,0)}
+ else{qaS+=dt*.16;const rx=6.9,rz=5.7;qa.g.position.set(rx*Math.cos(qaS),0,rz*Math.sin(qaS));const tgt=Math.atan2(-rx*Math.sin(qaS),rz*Math.cos(qaS));let d=tgt-qa.g.rotation.y;d=Math.atan2(Math.sin(d),Math.cos(d));qa.g.rotation.y+=d*.2;animPerson(qa,dt,true,T*6.2)}
+ op.arms.forEach((a,k)=>{a.sh.rotation.x=-1.05+Math.sin(T*14+k*2)*.05;a.el.rotation.x=-.5});op.head.rotation.x=.1;
+ // live values
+ live.tmp=39.2+Math.sin(T*.07)*2.4+t*.6;live.cur=ST.shut>.5?120+Math.sin(T*2)*6:290+Math.sin(T*1.3)*30+Math.sin(T*7.1)*8;
+ live.exp=[30,60,60,120][Math.floor(T/5)%4];live.foc=.62+Math.sin(T*.35)*.25;live.bw=ST.shut>.5?0.4:36+Math.sin(T*.8)*4+Math.sin(T*3.3)*1.5;
+ if(frame%5===0){hist.bw.push(live.bw);hist.bw.shift()}
+ // feed camera
+ W.localToWorld(v3.copy(pFront.g.position).add(v4.set(0,0,.1)));FC.position.copy(v3);FC.lookAt(v3.x+WF.x*5,v3.y-.5,v3.z+WF.z*5);
+ if(frame%2===0&&ST.shut<.98){feedMeshes.forEach(m=>m.visible=false);ovp.visible=false;R.setRenderTarget(rt);R.render(S,FC);R.setRenderTarget(null);feedMeshes.forEach(m=>m.visible=true);ovp.visible=true}
+ const k=frame%4;
+ if(k===0){drawDash(T);drawOverlay(T)}else if(k===1)drawScope(T);else if(k===2){drawGauge(gT,live.tmp,20,60,'感測器溫度','°C',.75);drawGauge(gI,live.cur,0,500,'USB 電流','mA',.8)}else drawConsole(T);
+ CT.update();
+ R.render(S,C);
+ // DOM overlays
+ const show=t>.3;
+ parts.forEach((p,i)=>{const l=labs[i];if(!show&&i!==ST.sel){if(l.style.display!=='none')l.style.display='none';return}p.g.getWorldPosition(v3);v3.y+=i%2?-p.ly-.2:p.ly;v3.project(C);if(v3.z>1||Math.abs(v3.x)>1.05||Math.abs(v3.y)>1.05){l.style.display='none';return}l.style.display='flex';l.style.opacity=Math.min(1,(t-.3)*3);l.style.transform=`translate(${(v3.x+1)/2*innerWidth}px,${(1-v3.y)/2*innerHeight}px) translate(-50%,-100%)`});
+ const now=performance.now();
+ bubs.forEach(b=>{if(now>b.until){b.el.style.opacity=0;return}b.P.head.getWorldPosition(v3);v3.y+=.32;v3.project(C);if(v3.z>1){b.el.style.opacity=0;return}b.el.style.opacity=1;b.el.style.transform=`translate(${(v3.x+1)/2*innerWidth}px,${(1-v3.y)/2*innerHeight}px) translate(-50%,-100%)`});
+ if(frame%10===0){
+  hudEls.f.textContent=Math.round(fpsN/fpsAcc)+' fps';fpsAcc=0;fpsN=0;
+  hudEls.t.textContent=live.tmp.toFixed(1)+' °C';hudEls.e.textContent='1/'+live.exp+' s';hudEls.o.textContent=live.foc.toFixed(2)+' m';hudEls.b.textContent=live.bw.toFixed(1)+' Mb/s';hudEls.x.textContent=Math.round(t*100)+'%';
+  if(document.activeElement!==rngEl)rngEl.value=t;bExp.textContent=t>.5?'組合':'拆解';bExp.classList.toggle('on',t>.5);
+ }
+}
+loop();
+$('#load').style.opacity=0;setTimeout(()=>$('#load').remove(),600);
+setTimeout(()=>setExplode(1,2.2),RM?0:900);
+}
+</script>
+</body>
+</html>
